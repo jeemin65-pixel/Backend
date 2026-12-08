@@ -42,12 +42,12 @@ public class TossClient {
 	public TossPaymentResponse confirm(String paymentKey, String orderId, int amount) {
 		return tossClient.post()
 			.uri("/v1/payments/confirm")
-			.bodyValue(Map.of(
+			.bodyValue(Map.of(                  // JSON으로 직렬화
 				"paymentKey", paymentKey,
 				"orderId", orderId,
 				"amount", amount
 			))
-			.retrieve()
+			.retrieve() // 요청 실행하고 응답 받기
 			.onStatus(HttpStatusCode::isError, clientResponse ->
 				clientResponse.bodyToMono(String.class)
 					.flatMap(body -> {
@@ -55,7 +55,7 @@ public class TossClient {
 						return Mono.error(new CustomException(ErrorCode.TOSS_CONFIRM_FAILED));
 					})
 			)
-			.bodyToMono(TossPaymentResponse.class)
-			.block();
+			.bodyToMono(TossPaymentResponse.class)  // TossPaymentResponse 객체로 역직렬화 (JSON -> 객체)
+			.block(); // 리액티브 WebClient를 동기로 사용 (결과를 동기적으로 기다려서 꺼냄)
 	}
 }

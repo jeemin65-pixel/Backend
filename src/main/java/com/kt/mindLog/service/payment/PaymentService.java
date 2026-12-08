@@ -70,47 +70,49 @@ public class PaymentService {
 		Payment payment = paymentRepository.findByOrderId(request.orderId())
 			.orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND_PAYMENT));
 
-		// 중복 결제 여부 검증
+		// ===== 결제 승인 전 검증 =====
+		// 상태 검증 (중복 결제 방지)
 		Preconditions.validate(
 			payment.getStatus() == PaymentStatus.READY,
 			ErrorCode.PAYMENT_NOT_READY
 		);
 
-		// paymentKey 중복 여부 검증
+		// paymentKey 중복 방지
 		Preconditions.validate(
 			payment.getPaymentKey() == null,
 			ErrorCode.ALREADY_PROCESSED
 		);
 
-		// 토스에 결제 승인 요청
-		TossPaymentResponse response = tossClient.confirm(
-			request.paymentKey(),
-			request.orderId(),
-			request.amount()
+		// 금액 위변조 검증 (요청 금액 == DB 저장 금액, 토스 호출 전 차단)
+		Preconditions.validate(
+				request.amount() == payment.getAmount(),
+				ErrorCode.PAYMENT_AMOUNT_MISMATCH
 		);
 
+		// ===== 토스 승인 요청 =====
+		TossPaymentResponse response = tossClient.confirm(
+				request.paymentKey(),
+				request.orderId(),
+				request.amount()
+		);
+
+		// ===== 승인 후 검증 (response 사용) =====
 		// 토스 결제 상태 검증
 		Preconditions.validate(
-			"DONE".equals(response.status()),
-			ErrorCode.PAYMENT_NOT_DONE
+				"DONE".equals(response.status()),
+				ErrorCode.PAYMENT_NOT_DONE
 		);
 
 		// orderId 일치 여부 검증
 		Preconditions.validate(
-			response.orderId().equals(request.orderId()),
-			ErrorCode.PAYMENT_ORDER_ID_MISMATCH
-		);
-
-		// amount 일치 여부 검증 (요청 vs 응답)
-		Preconditions.validate(
-			response.totalAmount() == request.amount(),
-			ErrorCode.PAYMENT_AMOUNT_MISMATCH
+				response.orderId().equals(request.orderId()),
+				ErrorCode.PAYMENT_ORDER_ID_MISMATCH
 		);
 
 		// amount 일치 여부 검증 (DB vs 응답)
 		Preconditions.validate(
-			payment.getAmount() == response.totalAmount(),
-			ErrorCode.PAYMENT_AMOUNT_MISMATCH
+				payment.getAmount() == response.totalAmount(),
+				ErrorCode.PAYMENT_AMOUNT_MISMATCH
 		);
 
 		// paymentKey 저장 및 결제 상태 완료로 변경
